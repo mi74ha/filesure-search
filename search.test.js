@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseCSV } from './data.js';
+import { buildIndex, search, distance } from './search.js';
+const rows = parseCSV(readFileSync(new URL('./companies.csv', import.meta.url), 'utf8'));
+const index = buildIndex(rows), find = q => search(index, q);
+test('loads 600 rows', () => assert.equal(rows.length, 600));
+test('typo', () => assert.match(find('blupeak infra')[0].row.name, /^Bluepeak Infra/));
+test('swapped letters and word order', () => { assert.equal(distance('ab','ba'), 1); assert.match(find('infra bluepaek')[0].row.name, /^Bluepeak Infra/); });
+test('old name', () => { const h = find('Everline Foods').find(h => h.row.name === 'Quillon Agro India Private Limited' && h.row.old_name); assert.ok(h.viaOld); });
+test('current names rank above old', () => { const flags = find('Harbourly Electricals').map(h => !!h.viaOld); assert.ok(flags.includes(true) && !flags[0]); assert.deepEqual(flags, [...flags].sort()); });
+test('same names stay distinct', () => { const got = new Set(find('Manthan Logistics').map(h => h.row.company_number)); for (const r of rows) if (r.name.startsWith('Manthan Logistics')) assert.ok(got.has(r.company_number)); });
+test('full and partial number', () => { assert.equal(find('U91543WB1991PTC100411')[0].tier, 0); assert.equal(find('wb1991ptc1004')[0].row.company_number, 'U91543WB1991PTC100411'); });
+test('suffix equivalence', () => assert.equal(find('bluepeak infra pvt. ltd').length, find('Bluepeak Infra Private Limited').length));
+test('junk returns nothing', () => { for (const q of ['qzxvkj wplm', '!!!', 'private limited', 'a', '']) assert.equal(find(q).length, 0, q); });
